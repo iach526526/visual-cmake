@@ -1,0 +1,573 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>CMake 參數轉 CMakePresets.json</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --panel: #111827;
+      --panel-2: #1f2937;
+      --text: #e5e7eb;
+      --muted: #9ca3af;
+      --accent: #60a5fa;
+      --accent-2: #93c5fd;
+      --danger: #fca5a5;
+      --ok: #86efac;
+      --border: #374151;
+      --shadow: rgba(0, 0, 0, 0.35);
+      --json-key: #93c5fd;
+      --json-string: #86efac;
+      --json-number: #fbbf24;
+      --json-boolean: #f0abfc;
+      --json-null: #fca5a5;
+      --json-punct: #cbd5e1;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: radial-gradient(circle at top, #1e293b, var(--bg));
+      color: var(--text);
+      min-height: 100vh;
+    }
+
+    main {
+      width: min(1180px, calc(100% - 32px));
+      margin: 0 auto;
+      padding: 36px 0 48px;
+    }
+
+    header {
+      margin-bottom: 24px;
+    }
+
+    h1 {
+      margin: 0 0 10px;
+      font-size: clamp(1.8rem, 3vw, 2.6rem);
+      letter-spacing: -0.04em;
+    }
+
+    p {
+      color: var(--muted);
+      line-height: 1.7;
+      margin: 0;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 18px;
+      align-items: stretch;
+    }
+
+    @media (max-width: 900px) {
+      .grid { grid-template-columns: 1fr; }
+    }
+
+    .card {
+      background: linear-gradient(180deg, rgba(31, 41, 55, 0.95), rgba(17, 24, 39, 0.95));
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      box-shadow: 0 18px 40px var(--shadow);
+      overflow: hidden;
+    }
+
+    .card-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 16px 18px;
+      border-bottom: 1px solid var(--border);
+      background: rgba(15, 23, 42, 0.45);
+    }
+
+    .card-head h2 {
+      margin: 0;
+      font-size: 1rem;
+      letter-spacing: 0.01em;
+    }
+
+    .controls {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+      padding: 16px 18px 0;
+    }
+
+    @media (max-width: 560px) {
+      .controls { grid-template-columns: 1fr; }
+    }
+
+    label {
+      display: grid;
+      gap: 6px;
+      color: var(--muted);
+      font-size: 0.88rem;
+    }
+
+    input, select, textarea {
+      width: 100%;
+      color: var(--text);
+      background: rgba(15, 23, 42, 0.88);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px 12px;
+      font: inherit;
+      outline: none;
+    }
+
+    input:focus, select:focus, textarea:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(96, 165, 250, 0.16);
+    }
+
+    textarea {
+      min-height: 420px;
+      resize: vertical;
+      line-height: 1.45;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+      font-size: 0.9rem;
+      tab-size: 2;
+    }
+
+    .input-area, .output-area {
+      padding: 16px 18px 18px;
+    }
+
+    .preview-note {
+      color: var(--muted);
+      font-size: 0.88rem;
+      line-height: 1.6;
+      margin-bottom: 10px;
+    }
+
+    .json-preview {
+      min-height: 520px;
+      max-height: 760px;
+      overflow: auto;
+      margin: 0;
+      padding: 14px 16px;
+      color: var(--text);
+      background: rgba(15, 23, 42, 0.88);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      line-height: 1.55;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+      font-size: 0.9rem;
+      white-space: pre;
+      tab-size: 2;
+    }
+
+    .json-key { color: var(--json-key); }
+    .json-string { color: var(--json-string); }
+    .json-number { color: var(--json-number); }
+    .json-boolean { color: var(--json-boolean); }
+    .json-null { color: var(--json-null); }
+    .json-punct { color: var(--json-punct); }
+
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      padding: 14px 18px 18px;
+    }
+
+    button {
+      border: 0;
+      border-radius: 12px;
+      padding: 10px 14px;
+      font: inherit;
+      font-weight: 650;
+      cursor: pointer;
+      color: #07111f;
+      background: var(--accent-2);
+      transition: transform 120ms ease, filter 120ms ease;
+    }
+
+    button.secondary {
+      background: #cbd5e1;
+    }
+
+    button.ghost {
+      color: var(--text);
+      background: transparent;
+      border: 1px solid var(--border);
+    }
+
+    button:hover { transform: translateY(-1px); filter: brightness(1.04); }
+    button:active { transform: translateY(0); }
+
+    .status {
+      min-height: 26px;
+      padding: 0 18px 16px;
+      color: var(--muted);
+      font-size: 0.92rem;
+      line-height: 1.6;
+    }
+
+    .status.ok { color: var(--ok); }
+    .status.warn { color: var(--danger); }
+
+    details {
+      margin-top: 18px;
+      background: rgba(15, 23, 42, 0.62);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 14px 16px;
+    }
+
+    summary {
+      cursor: pointer;
+      font-weight: 700;
+    }
+
+    code {
+      color: #bfdbfe;
+      background: rgba(30, 41, 59, 0.85);
+      padding: 0.12rem 0.34rem;
+      border-radius: 7px;
+    }
+
+    pre.help {
+      white-space: pre-wrap;
+      color: var(--muted);
+      line-height: 1.55;
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>CMake 參數轉 CMakePresets.json</h1>
+      <p>
+        貼上原本的 <code>cmake -D...</code> 指令，工具會把 <code>-DKEY=VALUE</code> 轉成
+        <code>cacheVariables</code>。例如 <code>${CC}</code> 會轉成 <code>$env{CC}</code>，適合 HPC build script 搭配 module/export 使用。
+      </p>
+    </header>
+
+    <section class="grid">
+      <article class="card">
+        <div class="card-head">
+          <h2>輸入：原本的 cmake 指令</h2>
+          <button class="ghost" id="sampleBtn" type="button">填入範例</button>
+        </div>
+
+        <div class="controls">
+          <label>
+            Configure preset 名稱
+            <input id="presetName" value="benchmark" autocomplete="off" />
+          </label>
+          <label>
+            Build preset 名稱
+            <input id="buildName" value="benchmark" autocomplete="off" />
+          </label>
+          <label>
+            Source directory
+            <input id="sourceDir" value="${sourceDir}/src" autocomplete="off" />
+          </label>
+          <label>
+            Binary directory
+            <input id="binaryDir" value="${sourceDir}/src/build_PP_Benchmark" autocomplete="off" />
+          </label>
+          <label>
+            Generator
+            <select id="generator">
+              <option>Unix Makefiles</option>
+              <option>Ninja</option>
+              <option>Ninja Multi-Config</option>
+            </select>
+          </label>
+          <label>
+            Build jobs
+            <input id="jobs" type="number" min="1" step="1" value="4" />
+          </label>
+        </div>
+
+        <div class="input-area">
+          <textarea id="input" spellcheck="false" placeholder="cmake -DCMAKE_C_COMPILER=${CC} -DCMAKE_CXX_COMPILER=${CXX} -DHEMELB_USE_MPI_WIN=OFF .."></textarea>
+        </div>
+
+        <div class="actions">
+          <button id="convertBtn" type="button">轉換</button>
+          <button class="secondary" id="clearBtn" type="button">清空</button>
+        </div>
+
+        <div id="status" class="status"></div>
+      </article>
+
+      <article class="card">
+        <div class="card-head">
+          <h2>輸出：CMakePresets.json</h2>
+          <button class="ghost" id="copyBtn" type="button">複製 JSON</button>
+        </div>
+
+        <div class="output-area">
+          <div class="preview-note">下方是彩色預覽；複製與下載會使用內部保存的純 JSON。</div>
+          <pre id="preview" class="json-preview" aria-label="CMakePresets.json 彩色預覽"></pre>
+        </div>
+
+        <div class="actions">
+          <button id="downloadBtn" type="button">下載 CMakePresets.json</button>
+        </div>
+      </article>
+    </section>
+
+    <details>
+      <summary>轉換規則與限制</summary>
+      <pre class="help">
+1. 只解析 cmake 指令中的 -DKEY=VALUE 或 -D KEY=VALUE。
+2. shell 續行符號 \ 會被視為空白。
+3. 單引號與雙引號會被保留解析，例如 -DCMAKE_CXX_FLAGS="-std=c++11 -g"。
+4. ${CC}、$CC 會轉成 $env{CC}，方便放在 CMakePresets.json 裡。
+5. ..、.、路徑參數不會自動決定 sourceDir，請在上方 Source directory 欄位自己指定。
+6. module load、export CC=mpicc 這些仍應留在 shell script，不建議放進共用 CMakePresets.json。
+      </pre>
+    </details>
+  </main>
+
+  <script>
+    const $ = (id) => document.getElementById(id);
+    let currentJsonText = '';
+
+    const sample = `cmake \\
+  -DCMAKE_C_COMPILER=${'${CC}'} \\
+  -DCMAKE_CXX_COMPILER=${'${CXX}'} \\
+  -DHEMELB_USE_GMYPLUS=OFF \\
+  -DHEMELB_USE_MPI_WIN=OFF \\
+  -DHEMELB_USE_SSE3=ON \\
+  -DHEMELB_USE_AVX2=ON \\
+  ..`;
+
+    function splitShellLike(input) {
+      const tokens = [];
+      let current = '';
+      let quote = null;
+      let escaped = false;
+
+      const normalized = input.replace(/\\\r?\n/g, ' ');
+
+      for (const char of normalized) {
+        if (escaped) {
+          current += char;
+          escaped = false;
+          continue;
+        }
+
+        if (char === '\\') {
+          escaped = true;
+          continue;
+        }
+
+        if ((char === '"' || char === "'") && !quote) {
+          quote = char;
+          continue;
+        }
+
+        if (char === quote) {
+          quote = null;
+          continue;
+        }
+
+        if (/\s/.test(char) && !quote) {
+          if (current) {
+            tokens.push(current);
+            current = '';
+          }
+          continue;
+        }
+
+        current += char;
+      }
+
+      if (current) tokens.push(current);
+      return tokens;
+    }
+
+    function convertShellVars(value) {
+      return value
+        .replace(/\$\{([A-Za-z_][A-Za-z0-9_]*)\}/g, '$env{$1}')
+        .replace(/\$([A-Za-z_][A-Za-z0-9_]*)/g, '$env{$1}');
+    }
+
+    function parseDefinitions(command) {
+      const tokens = splitShellLike(command);
+      const variables = {};
+      const warnings = [];
+
+      for (let i = 0; i < tokens.length; i++) {
+        const token = tokens[i];
+
+        let definition = null;
+        if (token === '-D') {
+          definition = tokens[++i];
+        } else if (token.startsWith('-D')) {
+          definition = token.slice(2);
+        }
+
+        if (!definition) continue;
+
+        const equalsIndex = definition.indexOf('=');
+        if (equalsIndex === -1) {
+          warnings.push(`略過沒有 = 的參數：-D${definition}`);
+          continue;
+        }
+
+        const key = definition.slice(0, equalsIndex).trim();
+        const rawValue = definition.slice(equalsIndex + 1).trim();
+
+        if (!key) {
+          warnings.push(`略過空的 key：-D${definition}`);
+          continue;
+        }
+
+        variables[key] = convertShellVars(rawValue);
+      }
+
+      return { variables, warnings };
+    }
+
+    function escapeHtml(text) {
+      return text
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+    }
+
+    function syntaxHighlightJson(jsonText) {
+      const escaped = escapeHtml(jsonText);
+      return escaped.replace(
+        /(&quot;(?:\\.|[^\\])*?&quot;)(\s*:)?|\b(true|false)\b|\bnull\b|-?\b\d+(?:\.\d+)?(?:[eE][+-]?\d+)?\b|[{}\[\],:]/g,
+        (match, stringPart, colonPart, booleanPart) => {
+          if (stringPart) {
+            const className = colonPart ? 'json-key' : 'json-string';
+            const colon = colonPart ? '<span class="json-punct">:</span>' : '';
+            return `<span class="${className}">${stringPart}</span>${colon}`;
+          }
+
+          if (booleanPart) {
+            return `<span class="json-boolean">${match}</span>`;
+          }
+
+          if (match === 'null') {
+            return '<span class="json-null">null</span>';
+          }
+
+          if (/^-?\d/.test(match)) {
+            return `<span class="json-number">${match}</span>`;
+          }
+
+          return `<span class="json-punct">${match}</span>`;
+        }
+      );
+    }
+
+    function renderOutput(jsonText) {
+      currentJsonText = jsonText;
+      $('preview').innerHTML = syntaxHighlightJson(jsonText);
+    }
+
+    function makePresets() {
+      const { variables, warnings } = parseDefinitions($('input').value);
+      const presetName = $('presetName').value.trim() || 'default';
+      const buildName = $('buildName').value.trim() || presetName;
+      const sourceDir = $('sourceDir').value.trim() || '${sourceDir}';
+      const binaryDir = $('binaryDir').value.trim() || '${sourceDir}/build';
+      const generator = $('generator').value;
+      const jobs = Number.parseInt($('jobs').value, 10);
+
+      const json = {
+        version: 6,
+        configurePresets: [
+          {
+            name: presetName,
+            displayName: presetName,
+            generator,
+            sourceDir,
+            binaryDir,
+            cacheVariables: variables
+          }
+        ],
+        buildPresets: [
+          {
+            name: buildName,
+            configurePreset: presetName
+          }
+        ]
+      };
+
+      if (Number.isFinite(jobs) && jobs > 0) {
+        json.buildPresets[0].jobs = jobs;
+      }
+
+      const jsonText = JSON.stringify(json, null, 2);
+      renderOutput(jsonText);
+
+      const count = Object.keys(variables).length;
+      if (count === 0) {
+        $('status').className = 'status warn';
+        $('status').textContent = '沒有找到任何 -DKEY=VALUE 參數。';
+      } else if (warnings.length) {
+        $('status').className = 'status warn';
+        $('status').textContent = `已轉換 ${count} 個參數；警告：${warnings.join('；')}`;
+      } else {
+        $('status').className = 'status ok';
+        $('status').textContent = `已轉換 ${count} 個 cacheVariables。`;
+      }
+    }
+
+    async function copyOutput() {
+      if (!currentJsonText) return;
+      await navigator.clipboard.writeText(currentJsonText);
+      $('status').className = 'status ok';
+      $('status').textContent = '已複製純 JSON。';
+    }
+
+    function downloadOutput() {
+      if (!currentJsonText) return;
+
+      const blob = new Blob([currentJsonText], { type: 'application/json;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'CMakePresets.json';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    }
+
+    $('sampleBtn').addEventListener('click', () => {
+      $('input').value = sample;
+      makePresets();
+    });
+
+    $('convertBtn').addEventListener('click', makePresets);
+    $('copyBtn').addEventListener('click', copyOutput);
+    $('downloadBtn').addEventListener('click', downloadOutput);
+    $('clearBtn').addEventListener('click', () => {
+      $('input').value = '';
+      renderOutput('');
+      $('status').className = 'status';
+      $('status').textContent = '';
+    });
+
+    $('input').addEventListener('input', makePresets);
+    $('presetName').addEventListener('input', makePresets);
+    $('buildName').addEventListener('input', makePresets);
+    $('sourceDir').addEventListener('input', makePresets);
+    $('binaryDir').addEventListener('input', makePresets);
+    $('generator').addEventListener('change', makePresets);
+    $('jobs').addEventListener('input', makePresets);
+
+    $('input').value = sample;
+    makePresets();
+  </script>
+</body>
+</html>
